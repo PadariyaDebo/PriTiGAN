@@ -23,7 +23,6 @@ Configs/
 train.py
 evaluate.py
 privacy_sweep.py              noise_multiplier -> epsilon lookup, without a full training run
-recompute_component_eps.py    epsilon under the batch-level clipping sensitivity 2C (see Privacy accounting)
 ```
 
 ## Setup
@@ -38,7 +37,7 @@ pip install -r requirements.txt
 
 ## Datasets
 
-We use the following datasets for our implementation:
+We evaluate PriTiGAN using three datasets covering different types of time-series data:
 
 - **Stock** — Google (GOOG) daily historical prices (2004–2019), originally from [Yahoo Finance](https://finance.yahoo.com/quote/GOOG/history?p=GOOG), preprocessed and distributed by the original TimeGAN authors: [jsyoon0823/TimeGAN/data/stock_data.csv](https://github.com/jsyoon0823/TimeGAN/blob/master/data/stock_data.csv).
 
@@ -84,7 +83,7 @@ Each run saves loss curves, model weights, generated samples, and `privacy_accou
 python evaluate.py --dataset stock
 ```
 
-Fidelity metrics (JSD/WD/DTW/PCC), memorization check, both MIA attacks, PCA/t-SNE plots; results are also saved to `evaluation_results.json`. Classification and regression are run 5 times with different seeds and reported as mean ± std. In the paper, each configuration was additionally trained 3 times with different seeds.
+Fidelity metrics (JSD/WD/DTW/PCC), memorization check, both MIA attacks, PCA/t-SNE plots. Classification and regression are run 5 times with different seeds and reported as mean ± std. In the paper, each configuration was additionally trained 3 times with different seeds.
 
 ## Memorization check
 
@@ -97,18 +96,18 @@ Runs automatically as part of `evaluate.py`; shows up in the summary as a train/
 - **Privacy unit:** one training window (T consecutive time steps), add/remove adjacency, δ = 10⁻⁵. Because windows overlap, a single time step appears in up to T windows; time-step-level or entity-level protection would require group-privacy accounting.
 - **Clipping and sensitivity:** the DP optimizer is used with `num_microbatches=1`, so the gradient of the batch-averaged loss is clipped to norm C and Gaussian noise N(0, σ²C²I) is added. Adding or removing one window can change the clipped gradient by up to 2C, so the effective noise multiplier is σ/2.
 - **Accounting:** the embedding and discriminator updates are each modeled as a Poisson-subsampled Gaussian mechanism and composed via Rényi Differential Privacy (RDP) with Google's [`dp_accounting`](https://github.com/google/differential-privacy/tree/main/python/dp_accounting), then converted to (ε, δ). Batches are formed by shuffling, while the accountant assumes Poisson subsampling.
-- **Scope:** the (ε, δ) bound covers the DPSGD updates of the embedding and discriminator networks. The pretraining phases and the generator's supervised and variance losses access the training data without noise, so the bound does not extend end to end to the released synthetic data, whose privacy is assessed empirically with the membership inference attacks below. The min–max scaling parameters are computed from the training data and are not covered by the accounting.
-
-`train.py` and `privacy_sweep.py` report ε computed with sensitivity C (the nominal budgets used in the paper's tables). To compute ε under the batch-level sensitivity 2C:
-
-```bash
-python recompute_component_eps.py outputs/
-```
+- **Scope:** the (ε, δ) bound covers the DPSGD updates of the embedding and discriminator networks. The pretraining phases and the generator's supervised and variance losses access the training data without noise, so the bound does not extend end to end to the released synthetic data, whose privacy is assessed empirically with the membership inference attacks.
 
 To check what epsilon a noise multiplier gets before a full run:
 
 ```bash
 python privacy_sweep.py --dataset stock --noise_mults 1.0 5.0 20.0 90.0
+```
+
+`train.py` and `privacy_sweep.py` report ε computed with sensitivity C (the nominal budgets used in the paper's tables). Because the batch-level sensitivity is 2C, the corresponding budget is obtained by running the sweep with half the noise multiplier, e.g. for a run trained with σ = 90.0:
+
+```bash
+python privacy_sweep.py --dataset stock --noise_mults 45.0
 ```
 
 ## MIA
@@ -128,9 +127,7 @@ Seeded throughout (`seed=42` default, NumPy and TF); repeated training runs use 
 Padariya, D.; Taherkhani, A.; Boiten, E.; Wagner, I. "PriTiGAN: A Privacy-Preserving Framework for Synthetic Time-Series Data Generation."
 ```
 
-See also `CITATION.cff`.
 
 ## License
 
 MIT — see `LICENSE`.
-
